@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/database/db"
+	"github.com/M-b-a-s/ticketing-platform/internal/platform/uuidx"
 )
 
 var ctx = context.Background()
@@ -62,4 +63,21 @@ func mustAddStaff(t *testing.T, pool *pgxpool.Pool, event, user pgtype.UUID, rol
 	if err := addStaff(pool, event, user, role); err != nil {
 		t.Fatalf("add staff (%s): %v", role, err)
 	}
+}
+
+func orderBody(ticketType pgtype.UUID, quantity int) map[string]any {
+	return map[string]any{
+		"items": []map[string]any{
+			{"ticket_type_id": uuidx.String(ticketType), "quantity": quantity},
+		},
+	}
+}
+
+func countRows(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

@@ -104,6 +104,34 @@ func (e *env) want(label string, status int, token, method, path string, body an
 	return out
 }
 
+// send sends one request with extra headers and returns the recorder.
+func (e *env) send(token, method, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var rdr io.Reader
+	switch b := body.(type) {
+	case nil:
+	case string:
+		rdr = strings.NewReader(b)
+	default:
+		raw, err := json.Marshal(b)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		rdr = bytes.NewReader(raw)
+	}
+
+	req := httptest.NewRequest(method, path, rdr)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return rec
+}
+
 func (e *env) str(out map[string]any, key string) string {
 	e.t.Helper()
 	s, ok := out[key].(string)
