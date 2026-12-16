@@ -16,6 +16,8 @@ import (
 	"github.com/M-b-a-s/ticketing-platform/internal/events"
 	"github.com/M-b-a-s/ticketing-platform/internal/httpapi"
 	"github.com/M-b-a-s/ticketing-platform/internal/orders"
+	"github.com/M-b-a-s/ticketing-platform/internal/payments"
+	"github.com/M-b-a-s/ticketing-platform/internal/payments/paystack"
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/database/db"
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/health"
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/middleware"
@@ -90,6 +92,16 @@ func run() error {
 	eventSvc := events.NewService(queries)
 	ticketSvc := tickets.NewService(queries)
 
+	paystackKey := os.Getenv("PAYSTACK_SECRET_KEY")
+	if paystackKey == "" {
+		return errors.New("PAYSTACK_SECRET_KEY is required (any placeholder lets the API start; real payments need a Paystack test key)")
+	}
+	paymentsHandler := payments.NewHandler(
+		payments.NewService(payments.NewPgStore(pool), paystack.New(paystackKey),
+			payments.Config{CallbackURL: os.Getenv("PAYSTACK_CALLBACK_URL")}),
+		slog.Default(),
+	).WithPayLimit(payLimit)
+
 	router := httpapi.NewRouter(httpapi.Deps{
 		Tokens:       tokens,
 		Health:       health.Liveness(),
@@ -97,6 +109,7 @@ func run() error {
 		Events:       events.NewHandler(eventSvc, slog.Default()),
 		Tickets:      tickets.NewHandler(ticketSvc, slog.Default()),
 		Orders:       orders.NewHandler(orders.NewService(orders.NewPgStore(pool)), slog.Default()).WithCreateLimit(orderCreateLimit),
+		Payments:     paymentsHandler,
 		V1Middleware: middleware.RateLimit(globalLimit, ipKey),
 	})
 
