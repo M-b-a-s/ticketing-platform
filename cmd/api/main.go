@@ -15,11 +15,11 @@ import (
 	"github.com/M-b-a-s/ticketing-platform/internal/auth"
 	"github.com/M-b-a-s/ticketing-platform/internal/events"
 	"github.com/M-b-a-s/ticketing-platform/internal/httpapi"
+	"github.com/M-b-a-s/ticketing-platform/internal/orders"
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/database/db"
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/health"
 	"github.com/M-b-a-s/ticketing-platform/internal/platform/middleware"
 	"github.com/M-b-a-s/ticketing-platform/internal/tickets"
-	"github.com/M-b-a-s/ticketing-platform/internal/orders"
 )
 
 func main() {
@@ -72,8 +72,10 @@ func run() error {
 	registerLimit := middleware.NewLimiter(20*time.Second, 5)      // ~3 per minute per IP
 	loginLimit := middleware.NewLimiter(6*time.Second, 10)         // ~10 per minute per IP
 	loginEmailLimit := middleware.NewLimiter(30*time.Second, 10)   // per account, from any IP
-	orderCreateLimit := middleware.NewLimiter(5*time.Second, 6)     // ~12 orders a minute per user, bursts of 6
-	for _, l := range []*middleware.Limiter{globalLimit, registerLimit, loginLimit, loginEmailLimit, orderCreateLimit} {
+	orderCreateLimit := middleware.NewLimiter(5*time.Second, 6)    // ~12 orders a minute per user, bursts of 6
+	payLimit := middleware.NewLimiter(10*time.Second, 5)           //~6 payment starts a minute per user
+
+	for _, l := range []*middleware.Limiter{globalLimit, registerLimit, loginLimit, loginEmailLimit, orderCreateLimit, payLimit} {
 		go l.Run(ctx, time.Minute) // evict idle keys until shutdown
 	}
 

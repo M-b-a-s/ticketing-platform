@@ -10,18 +10,19 @@ import (
 
 	"github.com/M-b-a-s/ticketing-platform/internal/auth"
 	"github.com/M-b-a-s/ticketing-platform/internal/events"
-	"github.com/M-b-a-s/ticketing-platform/internal/tickets"
 	"github.com/M-b-a-s/ticketing-platform/internal/orders"
+	"github.com/M-b-a-s/ticketing-platform/internal/payments"
+	"github.com/M-b-a-s/ticketing-platform/internal/tickets"
 )
 
 type Deps struct {
-	Tokens  *auth.TokenManager
-	Health  http.Handler
-	Auth    *auth.Handler
-	Events  *events.Handler
-	Tickets *tickets.Handler
-	Orders  *orders.Handler
-
+	Tokens   *auth.TokenManager
+	Health   http.Handler
+	Auth     *auth.Handler
+	Events   *events.Handler
+	Tickets  *tickets.Handler
+	Orders   *orders.Handler
+	Payments *payments.Handler
 	// V1Middleware wraps every /v1 request (the global rate limit). May be nil.
 	V1Middleware func(http.Handler) http.Handler
 }
@@ -55,6 +56,7 @@ func NewRouter(d Deps) chi.Router {
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Authenticate(d.Tokens))
 			d.Orders.Routes(r)
+			d.Payments.Routes(r)
 		})
 	})
 	return r
