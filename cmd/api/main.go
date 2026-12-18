@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -93,6 +96,21 @@ func run() error {
 	ticketSvc := tickets.NewService(queries)
 
 	paystackKey := os.Getenv("PAYSTACK_SECRET_KEY")
+	webhookSecrets := splitList(os.Getenv("PAYSTACK_WEBHOOK_SECRET")) // comma-separated: two while Paystack rotates
+	if len(webhookSecrets) == 0 {
+		slog.Warn("PAYSTACK_WEBHOOK_SECRET is not set: webhooks are verified with the deprecated X-Paystack-Signature header. " +
+			"Generate a signing secret on the Paystack dashboard and set it.")
+	}
+	webhooks := payments.NewWebhookHandler(payments.NewPgWebhookStore(pool),
+		payments.NewVerifier(paystackKey, webhookSecrets), slog.Default())
+
+	allowed, err := parseAddrs(os.Getenv("PAYSTACK_WEBHOOK_IPS"))
+	if err != nil {
+		return fmt.Errorf("PAYSTACK_WEBHOOK_IPS: %w", err)
+	}
+	if len(allowed) > 0 {
+		webhooks.WithAllowedIPs(allowed, middleware.ClientIP(trustProxy))
+	}
 	if paystackKey == "" {
 		return errors.New("PAYSTACK_SECRET_KEY is required (any placeholder lets the API start; real payments need a Paystack test key)")
 	}
@@ -151,4 +169,26 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func parseAddrs(s string) ([]netip.Addr, error) {
+	var out []netip.Addr
+	for _, part := range splitList(s) {
+		a, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
 }

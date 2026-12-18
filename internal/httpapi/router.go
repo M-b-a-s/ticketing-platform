@@ -23,6 +23,7 @@ type Deps struct {
 	Tickets  *tickets.Handler
 	Orders   *orders.Handler
 	Payments *payments.Handler
+	Webhooks http.Handler
 	// V1Middleware wraps every /v1 request (the global rate limit). May be nil.
 	V1Middleware func(http.Handler) http.Handler
 }
@@ -33,6 +34,11 @@ func NewRouter(d Deps) chi.Router {
 	r.Use(chimw.Recoverer)
 
 	r.Method(http.MethodGet, "/healthz", d.Health) // outside /v1: probes are never throttled
+
+	// Paystack calls this. It sits outside /v1 on purpose: it is authenticated by its
+	// signature, not by a login, and the per-IP limit that protects buyers must never
+	// throttle it (Paystack retries from a handful of addresses).
+	r.Method(http.MethodPost, "/webhooks/paystack", d.Webhooks)
 
 	r.Route("/v1", func(r chi.Router) {
 		if d.V1Middleware != nil {
